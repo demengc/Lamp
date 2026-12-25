@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Usage: spigot-smoke.sh <spigot.jar>, after ./gradlew build
+# Needs the JDK that Spigot version requires (25 for 26.4.1)
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
