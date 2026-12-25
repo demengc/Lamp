@@ -17,7 +17,7 @@ plugins {
 }
 
 group = "dev.demeng.lamp"
-version = "4.0.1-demeng.1"
+version = "4.0.1-demeng.2"
 
 java {
     toolchain {

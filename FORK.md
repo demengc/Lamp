@@ -8,13 +8,13 @@ Based on [upstream 4.0.1](https://github.com/Revxrsal/Lamp/tree/4.0.1). Differen
 | Time argument | Created with `time(int)`, because the constructor no longer takes ticks. |
 | Argument name conflicts | Compares the types inside Minecraft's shared wrapper classes. |
 | Spigot registration | Converts commands to native nodes and syncs them, because `Commands` parses from fixed copies of its dispatcher. |
-| Spigot selectors | Binds the parse context that `Bukkit.selectEntities` is missing. |
+| Spigot selectors | Parsed natively, because `Bukkit.selectEntities` always fails. |
 | Publishing | Only `common`, `brigadier` and `bukkit`, under `dev.demeng.lamp`. |
 
 ## Use
 
 ```kotlin
-val lampVersion = "4.0.1-demeng.1"
+val lampVersion = "4.0.1-demeng.2"
 implementation("dev.demeng.lamp:lamp.common:$lampVersion")
 implementation("dev.demeng.lamp:lamp.brigadier:$lampVersion")
 implementation("dev.demeng.lamp:lamp.bukkit:$lampVersion")

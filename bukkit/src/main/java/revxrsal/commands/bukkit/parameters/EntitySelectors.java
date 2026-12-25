@@ -23,6 +23,7 @@
  */
 package revxrsal.commands.bukkit.parameters;
 
+import com.mojang.brigadier.StringReader;
 import lombok.SneakyThrows;
 import org.bukkit.Bukkit;
 import org.bukkit.command.CommandSender;
@@ -44,33 +45,38 @@ final class EntitySelectors {
     /**
      * Selects entities using {@link Bukkit#selectEntities(CommandSender, String)}.
      * <p>
-     * Spigot 26.4.1 parses the selector without binding the parse context that the
-     * native argument requires, which fails with a {@link NoSuchElementException}.
-     * In that case, this binds one and tries again.
+     * That always fails on Spigot 26.4.1 with a {@link NoSuchElementException}, because
+     * it doesn't bind the context its parser needs. In that case, this parses the selector
+     * the way earlier versions do, without checking the sender's permission. Otherwise,
+     * defaults such as {@code @s} would only work for operators.
      */
     static @NotNull List<Entity> select(@NotNull CommandSender sender, @NotNull String selector) {
         try {
             return Bukkit.selectEntities(sender, selector);
         } catch (NoSuchElementException e) {
-            return selectWithParseContext(sender, selector);
+            return selectNatively(sender, selector);
         }
     }
 
     @SneakyThrows
-    private static @NotNull List<Entity> selectWithParseContext(@NotNull CommandSender sender, @NotNull String selector) {
-        Class<?> parseContext = BukkitVersion.findNmsClass("commands.ParseContext");
-        Method run = BukkitVersion.findNmsClass("commands.CommandBox")
-                .getDeclaredMethod("runWithParseContext", Runnable.class, parseContext);
-        run.setAccessible(true);
+    private static @NotNull List<Entity> selectNatively(@NotNull CommandSender sender, @NotNull String selector) {
+        Class<?> argument = BukkitVersion.findNmsClass("commands.arguments.EntityArgument");
+        Method parse = argument.getMethod("parse", StringReader.class, boolean.class, boolean.class);
+        Method getBukkitEntity = BukkitVersion.findNmsClass("world.entity.Entity").getMethod("getBukkitEntity");
+        StringReader reader = new StringReader(selector);
         List<Entity> entities = new ArrayList<>();
         try {
+            Object parsed = parse.invoke(argument.getConstructor(boolean.class, boolean.class).newInstance(false, false),
+                    reader, true, true);
+            if (reader.canRead())
+                throw new IllegalArgumentException(selector, new IllegalArgumentException("Unexpected text after the selector"));
             Object source = BukkitVersion.findOcbClass("command.VanillaCommandWrapper")
                     .getMethod("getListener", CommandSender.class).invoke(null, sender);
-            Object context = parseContext.getMethod("of", BukkitVersion.findNmsClass("commands.CommandSourceStack"))
-                    .invoke(null, source);
-            run.invoke(null, (Runnable) () -> entities.addAll(Bukkit.selectEntities(sender, selector)), context);
+            Method findEntities = parsed.getClass().getMethod("findEntities", source.getClass());
+            for (Object entity : (List<?>) findEntities.invoke(parsed, source))
+                entities.add((Entity) getBukkitEntity.invoke(entity));
         } catch (InvocationTargetException e) {
-            throw e.getCause();
+            throw new IllegalArgumentException("Could not parse selector: " + selector, e.getCause());
         }
         return entities;
     }
