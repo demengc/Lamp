@@ -1,3 +1,4 @@
+import com.vanniktech.maven.publish.MavenPublishBaseExtension
 import com.vanniktech.maven.publish.SonatypeHost
 
 buildscript {
@@ -12,11 +13,11 @@ buildscript {
 
 plugins {
     id("java")
-    id("com.vanniktech.maven.publish") version "0.29.0"
+    id("com.vanniktech.maven.publish") version "0.29.0" apply false
 }
 
-group = "io.github.revxrsal"
-version = "4.0.1"
+group = "dev.demeng.lamp"
+version = "4.0.1-demeng.1"
 
 java {
     toolchain {
@@ -31,20 +32,15 @@ subprojects {
 
     apply(plugin = "java")
 
-    val isExample = project.path.startsWith(":example")
-
-
-    if (!isExample)
-        apply(plugin = "com.vanniktech.maven.publish")
-
     java {
         toolchain {
             languageVersion.set(JavaLanguageVersion.of(8))
         }
     }
 
-    if (!isExample)
-        mavenPublishing {
+    if (path in setOf(":common", ":brigadier", ":bukkit")) {
+        apply(plugin = "com.vanniktech.maven.publish")
+        configure<MavenPublishBaseExtension> {
             coordinates(
                 groupId = group as String,
                 artifactId = "lamp.$name",
@@ -54,7 +50,7 @@ subprojects {
                 name.set("Lamp")
                 description.set("A modern annotation-driven commands framework for Java")
                 inceptionYear.set("2024")
-                url.set("https://github.com/Revxrsal/Lamp/")
+                url.set("https://github.com/demengc/Lamp/")
                 licenses {
                     license {
                         name.set("MIT")
@@ -68,18 +64,25 @@ subprojects {
                         name.set("Revxrsal")
                         url.set("https://github.com/Revxrsal/")
                     }
+                    developer {
+                        id.set("demengc")
+                        url.set("https://github.com/demengc/")
+                    }
                 }
                 scm {
-                    url.set("https://github.com/Revxrsal/Lamp/")
-                    connection.set("scm:git:git://github.com/Revxrsal/Lamp.git")
-                    developerConnection.set("scm:git:ssh://git@github.com/Revxrsal/Lamp.git")
+                    url.set("https://github.com/demengc/Lamp/")
+                    connection.set("scm:git:https://github.com/demengc/Lamp.git")
+                    developerConnection.set("scm:git:ssh://git@github.com/demengc/Lamp.git")
                 }
             }
 
             publishToMavenCentral(SonatypeHost.CENTRAL_PORTAL)
 
-            signAllPublications()
+            // Publishing locally doesn't need a key
+            if (providers.gradleProperty("signingInMemoryKey").isPresent)
+                signAllPublications()
         }
+    }
 
 
     repositories {

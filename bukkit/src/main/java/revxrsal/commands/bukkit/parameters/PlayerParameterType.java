@@ -57,7 +57,7 @@ public final class PlayerParameterType implements ParameterType<BukkitCommandAct
 
     private static @NotNull Player fromSelector(@NotNull CommandSender sender, @NotNull String selector) {
         try {
-            List<Entity> entityList = Bukkit.selectEntities(sender, selector);
+            List<Entity> entityList = EntitySelectors.select(sender, selector);
             if (entityList.isEmpty())
                 throw new EmptyEntitySelectorException(selector);
             if (entityList.size() != 1)

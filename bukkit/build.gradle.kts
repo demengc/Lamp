@@ -24,4 +24,12 @@ dependencies {
     compileOnly("com.mojang:brigadier:1.0.18")
 
     compileOnly("net.kyori:adventure-platform-bukkit:4.3.4")
+
+    testImplementation("com.mojang:brigadier:1.0.18")
+    testImplementation("org.junit.jupiter:junit-jupiter:5.14.2")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+}
+
+tasks.test {
+    useJUnitPlatform()
 }

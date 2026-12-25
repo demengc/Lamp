@@ -1,9 +1,11 @@
 package revxrsal.commands.brigadier;
 
 import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.StringReader;
 import com.mojang.brigadier.arguments.ArgumentType;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import revxrsal.commands.Lamp;
@@ -20,6 +22,7 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.UUID;
 
+import static com.mojang.brigadier.builder.RequiredArgumentBuilder.argument;
 import static org.junit.jupiter.api.Assertions.*;
 
 class BrigadierResolutionTest {
@@ -86,6 +89,32 @@ class BrigadierResolutionTest {
         });
         dispatcher.execute("team red kick", new Object());
         assertEquals("kick red", ran);
+    }
+
+    @Test
+    void argumentsInSharedWrapperClassAreToldApart() {
+        CommandDispatcher<Object> root = new CommandDispatcher<>();
+        BrigadierParser.addChild(root.getRoot(), argument("x", new Wrapper(StringArgumentType.word())).build());
+        BrigadierParser.addChild(root.getRoot(), argument("x", new Wrapper(StringArgumentType.string())).build());
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () ->
+                BrigadierParser.addChild(root.getRoot(), argument("x", new Wrapper(IntegerArgumentType.integer())).build()));
+        assertTrue(e.getMessage().contains("StringArgumentType and IntegerArgumentType"), e.getMessage());
+    }
+
+    public static final class Wrapper implements ArgumentType<Object> {
+        private final ArgumentType<?> argument;
+
+        private Wrapper(ArgumentType<?> argument) {
+            this.argument = argument;
+        }
+
+        public ArgumentType<?> argument() {
+            return argument;
+        }
+
+        @Override public Object parse(StringReader reader) throws CommandSyntaxException {
+            return argument.parse(reader);
+        }
     }
 
     @Test

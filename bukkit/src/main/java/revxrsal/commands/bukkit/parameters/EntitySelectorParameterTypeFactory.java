@@ -24,7 +24,6 @@
 package revxrsal.commands.bukkit.parameters;
 
 import com.google.common.collect.ForwardingList;
-import org.bukkit.Bukkit;
 import org.bukkit.entity.Entity;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -71,7 +70,7 @@ public final class EntitySelectorParameterTypeFactory implements ParameterType.F
         public EntitySelector<?> parse(@NotNull MutableStringStream input, @NotNull ExecutionContext<BukkitCommandActor> context) {
             String selector = input.readString();
             try {
-                List<Entity> c = new ArrayList<>(Bukkit.getServer().selectEntities(context.actor().sender(), selector));
+                List<Entity> c = new ArrayList<>(EntitySelectors.select(context.actor().sender(), selector));
                 c.removeIf(obj -> !entityType.isInstance(obj));
                 if (c.isEmpty())
                     throw new EmptyEntitySelectorException(selector);

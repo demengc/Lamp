@@ -113,11 +113,25 @@ public final class BrigadierParser<S, A extends CommandActor> {
             return;
         ArgumentType<?> existingType = ((ArgumentCommandNode<S, ?>) existing).getType();
         ArgumentType<?> type = ((ArgumentCommandNode<S, ?>) node).getType();
-        if (existingType.getClass() != type.getClass())
+        Class<?> existingClass = argumentClass(existingType);
+        Class<?> typeClass = argumentClass(type);
+        if (existingClass != typeClass)
             throw new IllegalArgumentException("Two commands under '" + parent.getName() + "' have an argument named '"
-                    + node.getName() + "' with different types (" + existingType.getClass().getSimpleName() + " and "
-                    + type.getClass().getSimpleName() + "). Brigadier would merge them into one argument. "
+                    + node.getName() + "' with different types (" + existingClass.getSimpleName() + " and "
+                    + typeClass.getSimpleName() + "). Brigadier would merge them into one argument. "
                     + "Give them different names, for example with @Named.");
+    }
+
+    /**
+     * Minecraft 26.4+ wraps its native arguments in shared record classes, so the
+     * type is told apart by the argument inside the wrapper.
+     */
+    private static Class<?> argumentClass(ArgumentType<?> type) {
+        try {
+            return type.getClass().getMethod("argument").invoke(type).getClass();
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return type.getClass();
+        }
     }
 
     public @NotNull LiteralCommandNode<S> createNode(@NotNull ExecutableCommand<A> command) {

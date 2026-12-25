@@ -53,7 +53,10 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 
 import static revxrsal.commands.bukkit.brigadier.BrigadierUtil.getBukkitSender;
 import static revxrsal.commands.bukkit.brigadier.BrigadierUtil.removeChild;
@@ -73,8 +76,11 @@ import static revxrsal.commands.bukkit.brigadier.BrigadierUtil.removeChild;
  *     <li>After the server has loaded, the {@code minecraft:} namespaced copies that
  *     Bukkit creates for vanilla commands are removed</li>
  * </ol>
- * This mirrors CommandAPI's {@code SpigotCommandRegistration}, using reflection so it
- * needs no version-specific code.
+ * This mirrors CommandAPI's {@code SpigotCommandRegistration}, using reflection.
+ * <p>
+ * On 26.4+, {@code Commands} parses from fixed copies of its dispatcher. There, every registration
+ * replaces the {@code CommandMap} entries with a wrapper around a converted copy of the root
+ * node (see {@link SpigotCommandBoxes}), then calls {@code syncCommands()}.
  *
  * @param <A> The actor type
  */
@@ -91,6 +97,9 @@ final class BySpigotVanillaWrapper<A extends BukkitCommandActor> implements Bukk
 
     // nms.Commands#getDispatcher() (obfuscated before 26.1)
     private static final Method GET_BRIGADIER_DISPATCHER_METHOD;
+
+    // only on 26.4+, where nms.Commands#getDispatcher() no longer exists
+    private static final SpigotCommandBoxes COMMAND_BOXES;
 
     // obc.command.VanillaCommandWrapper(nms.Commands, CommandNode)
     private static final Constructor<?> VANILLA_WRAPPER_CONSTRUCTOR;
@@ -118,8 +127,10 @@ final class BySpigotVanillaWrapper<A extends BukkitCommandActor> implements Bukk
             GET_BRIGADIER_DISPATCHER_METHOD = Arrays.stream(commands.getDeclaredMethods())
                     .filter(method -> method.getParameterCount() == 0)
                     .filter(method -> CommandDispatcher.class.isAssignableFrom(method.getReturnType()))
-                    .findFirst().orElseThrow(NoSuchMethodException::new);
-            GET_BRIGADIER_DISPATCHER_METHOD.setAccessible(true);
+                    .findFirst().orElse(null);
+            if (GET_BRIGADIER_DISPATCHER_METHOD != null)
+                GET_BRIGADIER_DISPATCHER_METHOD.setAccessible(true);
+            COMMAND_BOXES = GET_BRIGADIER_DISPATCHER_METHOD == null ? new SpigotCommandBoxes(commands, craftServer) : null;
 
             Class<?> vanillaWrapper = BukkitVersion.findOcbClass("command.VanillaCommandWrapper");
             VANILLA_WRAPPER_CONSTRUCTOR = vanillaWrapper.getConstructor(commands, CommandNode.class);
@@ -143,12 +154,21 @@ final class BySpigotVanillaWrapper<A extends BukkitCommandActor> implements Bukk
      */
     private final RootCommandNode<Object> registeredNodes = new RootCommandNode<>();
 
+    /**
+     * The fallback prefixes of each root node, whose {@code CommandMap} entries must
+     * be replaced together on 26.4+.
+     */
+    private final Map<String, Set<String>> fallbackPrefixes = new HashMap<>();
+
+    private boolean syncPending;
+
     BySpigotVanillaWrapper(JavaPlugin plugin, ArgumentTypes<A> types, ActorFactory<A> factory, String defaultFallbackPrefix) {
         this.plugin = plugin;
         this.types = types;
         this.factory = factory;
         this.defaultFallbackPrefix = defaultFallbackPrefix;
-        plugin.getServer().getPluginManager().registerEvents(new Listeners(), plugin);
+        if (COMMAND_BOXES == null)
+            plugin.getServer().getPluginManager().registerEvents(new Listeners(), plugin);
     }
 
     @Override public void register(ExecutableCommand<A> command) {
@@ -163,6 +183,18 @@ final class BySpigotVanillaWrapper<A extends BukkitCommandActor> implements Bukk
         BrigadierParser.addChild(registeredNodes, node);
         @SuppressWarnings("unchecked")
         LiteralCommandNode<Object> merged = (LiteralCommandNode<Object>) registeredNodes.getChild(label);
+        if (COMMAND_BOXES != null) {
+            // the wrapper is a snapshot, so rebuild it even when the root already exists
+            Command wrapper = COMMAND_BOXES.wrap(merged, VANILLA_WRAPPER_CONSTRUCTOR);
+            Map<String, Command> commands = knownCommands();
+            commands.put(label, wrapper);
+            Set<String> prefixes = fallbackPrefixes.computeIfAbsent(label, k -> new HashSet<>());
+            prefixes.add(fallbackPrefix);
+            for (String prefix : prefixes)
+                commands.put(prefix + ":" + label, wrapper);
+            scheduleSync();
+            return;
+        }
         if (!isNewRoot)
             return; // the merged node is already wired everywhere and was updated in place
 
@@ -188,7 +220,7 @@ final class BySpigotVanillaWrapper<A extends BukkitCommandActor> implements Bukk
     }
 
     @Override public @NotNull A createActor(@NotNull Object sender, @NotNull Lamp<A> lamp) {
-        return factory.create(getBukkitSender(sender), lamp);
+        return factory.create(COMMAND_BOXES == null ? getBukkitSender(sender) : COMMAND_BOXES.sender(sender), lamp);
     }
 
     private @NotNull Command createVanillaWrapper(CommandNode<Object> node) {
@@ -201,6 +233,16 @@ final class BySpigotVanillaWrapper<A extends BukkitCommandActor> implements Bukk
         } catch (ReflectiveOperationException e) {
             throw new RuntimeException(e);
         }
+    }
+
+    private void scheduleSync() {
+        if (syncPending)
+            return;
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            syncPending = false;
+            COMMAND_BOXES.syncCommands();
+        });
+        syncPending = true;
     }
 
     private void resendCommands() {
